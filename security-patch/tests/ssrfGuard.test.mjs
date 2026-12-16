@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveSafeAddress } from './src/lib/security/ssrfGuard.ts';
+import { resolveSafeAddress } from '../src/lib/security/ssrfGuard.ts';
 
 test('rejects loopback and private IPv4 literals', async () => {
   for (const url of ['http://127.0.0.1', 'http://10.0.0.1', 'http://172.16.0.1', 'http://192.168.1.1', 'http://169.254.169.254']) {
