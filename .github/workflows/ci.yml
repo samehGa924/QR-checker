@@ -1,0 +1,45 @@
+name: CI / DevSecOps
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Bandit (Python security scanner for CI docs review)
+        run: |
+          python3 -m pip install bandit==1.7.9 || true
+
+      - name: Run Bandit on Python docs/scripts
+        run: |
+          bandit -r . --exclude='node_modules' --exit-zero || true
+
+      - name: npm audit
+        run: npm audit --audit-level=moderate || true
