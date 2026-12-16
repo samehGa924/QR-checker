@@ -1,0 +1,46 @@
+# QRGuard security review (2026-12-16)
+
+## Scope and evidence
+
+This review is based on the source archive `QRGuard-secured-audit.zip` as extracted by the GitHub Actions workflow on the `improvements/readme-project-layout` branch. The workflow completed the TypeScript check, ESLint check, and production build successfully.
+
+The dependency audit ran with `npm audit --omit=dev --audit-level=high` and failed. The current archive declares Next.js `14.2.5`, Jimp `0.22.12`, and Zod `^3.23.8`. The generated install resolved dependencies without a committed lockfile, so exact transitive versions may change between runs.
+
+## Findings requiring remediation
+
+### 1. Runtime dependency audit fails
+
+The audit reported **7 vulnerabilities in the production dependency tree: 1 critical, 2 high, and 4 moderate**.
+
+Notable affected packages and evidence from the run:
+
+- **Next.js 14.2.5**: npm reports the installed version as vulnerable and recommends a patched Next.js 14 release (the audit output identifies 14.2.35 as the available 14.x fix). The report includes multiple advisories, including cache poisoning and denial-of-service issues.
+- **PostCSS**: vulnerable versions are pulled in through the Next.js dependency tree; high-severity advisories were reported.
+- **Zod**: the resolved version is below 4.6.6 and is affected by a high-severity memory-exhaustion issue. npm's suggested fix moves to Zod 4, which is a major-version change.
+- **Jimp / file-type**: the current Jimp dependency pulls a file-type version with a malformed-input infinite-loop advisory. The suggested Jimp remediation is a major-version upgrade.
+
+Do not apply `npm audit fix --force` blindly. Next.js should be updated within the compatible 14.x line and rebuilt. Jimp and Zod require compatibility review and tests before major-version changes. Add a committed lockfile so future audits are reproducible.
+
+### 2. SSRF DNS check is vulnerable to DNS rebinding (design concern)
+
+`src/lib/security/ssrfGuard.ts` resolves a hostname and checks its returned addresses, but `src/lib/analyzers/url/checks/redirects.ts` subsequently calls the normal Fetch API using the hostname. Fetch performs its own resolution. The address used for the actual connection is therefore not pinned to the address that passed validation.
+
+A hostname whose DNS answer changes between validation and connection could potentially resolve to an internal address at connection time. The current check is useful filtering, but it is not a complete SSRF boundary. Remediation should pin the validated address to the outbound connection (while preserving the original hostname for TLS and HTTP Host), or move outbound fetching behind a controlled egress proxy. Revalidate every redirect hop.
+
+### 3. Upload body size enforcement depends on Content-Length
+
+The API route checks the declared `Content-Length` before calling `req.formData()`, then reads the complete uploaded Blob into memory. Requests without a usable Content-Length are not bounded by this early check in application code. The platform or reverse proxy must enforce a hard request-body limit; a streaming parser with an enforced byte counter would provide an application-level bound as well.
+
+## Checks that passed
+
+- TypeScript: passed.
+- ESLint: passed.
+- Next.js production build: passed.
+- Dependency audit: failed as described above.
+
+## Limitations
+
+- This is a source and dependency review, not a penetration test.
+- No live exploit validation was performed.
+- The audit reflects the dependency resolution at the time of the workflow run and is not a permanent certification.
+- The original application source remains packaged in the ZIP; the workflow inspects an extracted copy and does not replace the archive.
