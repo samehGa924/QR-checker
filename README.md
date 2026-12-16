@@ -17,7 +17,11 @@ The source archive in [QRGuard-secured-audit.zip](QRGuard-secured-audit.zip) con
 
 The repository currently stores this implementation in a ZIP archive. The source is not yet individually browsable from the default branch. Extracting it into normal Git-tracked files is recommended for code review, contributions, and CI.
 
-## Technology
+
+## SSRF remediation patch
+
+A proposed code-level remediation is available in [security-patch/](security-patch/README.md). It pins outbound redirect requests to the exact IPv4 address that passed validation, preventing a second DNS lookup from changing the connection destination. The patch deliberately fails closed for IPv6 pending complete classification and dedicated tests. It is a replacement patch for the source archive, not yet integrated into the ZIP itself; see the patch README for limitations and validation scope.
+\n## Technology
 
 - Next.js / React
 - TypeScript
