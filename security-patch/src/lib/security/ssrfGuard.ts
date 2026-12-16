@@ -15,7 +15,10 @@ function isBlockedIPv4(ip: string): boolean {
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
-  if (a === 192 && b === 0) return true;\n  if (a === 192 && b === 31 && c === 196) return true;\n  if (a === 192 && b === 52 && c === 193) return true;\n  if (a === 192 && b === 175 && c === 48) return true;
+  if (a === 192 && b === 0) return true;
+  if (a === 192 && b === 31 && c === 196) return true;
+  if (a === 192 && b === 52 && c === 193) return true;
+  if (a === 192 && b === 175 && c === 48) return true;
   if (a === 192 && b === 88 && c === 99) return true;
   if (a === 198 && (b === 18 || b === 19)) return true;
   if (a === 198 && b === 51 && c === 100) return true;
@@ -48,13 +51,13 @@ export async function resolveSafeAddress(targetUrl: string): Promise<SsrfCheckRe
   catch { return { safe: false, reason: 'Malformed URL.' }; }
 
   if (!['http:', 'https:'].includes(parsed.protocol)) {
-    return { safe: false, reason: `Unsupported protocol: ${parsed.protocol}` };
+    return { safe: false, reason: 'Unsupported protocol: ' + parsed.protocol };
   }
   if (parsed.username || parsed.password) {
     return { safe: false, reason: 'URLs containing embedded credentials are not analyzed.' };
   }
 
-  const hostname = parsed.hostname.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
   if (!hostname || BLOCKED_HOSTNAMES.has(hostname)) return { safe: false, reason: 'Target host is blocked.' };
 
   const family = net.isIP(hostname);
