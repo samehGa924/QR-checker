@@ -35,7 +35,7 @@ jobs:
 
       - name: Install packaged application dependencies
         working-directory: extracted
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: TypeScript check
         working-directory: extracted
