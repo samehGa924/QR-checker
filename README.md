@@ -21,7 +21,8 @@ The repository currently stores this implementation in a ZIP archive. The source
 ## SSRF remediation patch
 
 A proposed code-level remediation is available in [security-patch/](security-patch/README.md). It pins outbound redirect requests to the exact IPv4 address that passed validation, preventing a second DNS lookup from changing the connection destination. The patch deliberately fails closed for IPv6 pending complete classification and dedicated tests. It is a replacement patch for the source archive, not yet integrated into the ZIP itself; see the patch README for limitations and validation scope.
-\n## Technology
+
+## Technology
 
 - Next.js / React
 - TypeScript
