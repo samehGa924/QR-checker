@@ -15,7 +15,7 @@ function isBlockedIPv4(ip: string): boolean {
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
-  if (a === 192 && b === 0) return true;
+  if (a === 192 && b === 0) return true;\n  if (a === 192 && b === 31 && c === 196) return true;\n  if (a === 192 && b === 52 && c === 193) return true;\n  if (a === 192 && b === 175 && c === 48) return true;
   if (a === 192 && b === 88 && c === 99) return true;
   if (a === 198 && (b === 18 || b === 19)) return true;
   if (a === 198 && b === 51 && c === 100) return true;
