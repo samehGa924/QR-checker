@@ -4,7 +4,7 @@
 
 This review is based on the source archive `QRGuard-secured-audit.zip` as extracted by the GitHub Actions workflow on the `improvements/readme-project-layout` branch. The workflow completed the TypeScript check, ESLint check, and production build successfully.
 
-The dependency audit ran with `npm audit --omit=dev --audit-level=high` and failed. The current archive declares Next.js `14.2.5`, Jimp `0.22.12`, and Zod `^3.23.8`, and it includes a `package-lock.json`. The workflow originally used `npm install`, which can update the lockfile; it has now been changed to `npm ci` so CI uses the committed lockfile deterministically.
+The dependency audit ran with `npm audit --omit=dev --audit-level=high` and failed. The current archive declares Next.js `14.2.5`, Jimp `0.22.12`, and Zod `^3.23.8`. It does **not** include a `package-lock.json`, so dependency resolution is not reproducible yet. A trial switch to `npm ci` failed because the lockfile is absent; CI has been restored to `npm install` until a reviewed lockfile can be generated and committed.
 
 ## Findings requiring remediation
 
