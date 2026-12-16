@@ -27,6 +27,28 @@ The repository currently stores this implementation in a ZIP archive. The source
 
 Refer to the package manifest and source archive for exact dependency versions and scripts.
 
+## Inspecting the packaged source
+
+The repository currently stores the implementation in `QRGuard-secured-audit.zip`. The archive has not been extracted into this repository, so the source tree and runtime behavior cannot be reviewed from the current GitHub file listing.
+
+Inspect the archive before running its contents:
+
+**Linux / macOS**
+```bash
+unzip -l QRGuard-secured-audit.zip
+mkdir -p extracted-source
+unzip -q QRGuard-secured-audit.zip -d extracted-source
+find extracted-source -maxdepth 4 -type f -print
+```
+
+**Windows PowerShell**
+```powershell
+Expand-Archive -LiteralPath .\QRGuard-secured-audit.zip -DestinationPath .\extracted-source
+Get-ChildItem .\extracted-source -Recurse -File
+```
+
+Review dependency manifests and scripts before installing packages or starting the application. Do not commit `.env` files, API keys, private URLs, or user-uploaded QR samples containing personal information. After verification, publish the actual source tree and documented setup/test commands so reviewers can inspect the implementation directly.
+
 ## Security considerations
 
 - Treat all decoded QR content and submitted URLs as untrusted input.
