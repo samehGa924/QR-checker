@@ -31,6 +31,17 @@ A hostname whose DNS answer changes between validation and connection could pote
 
 The API route checks the declared `Content-Length` before calling `req.formData()`, then reads the complete uploaded Blob into memory. Requests without a usable Content-Length are not bounded by this early check in application code. The platform or reverse proxy must enforce a hard request-body limit; a streaming parser with an enforced byte counter would provide an application-level bound as well.
 
+
+### 4. Rate limiting is global per process unless a trusted proxy is configured
+
+`getClientKey()` returns `anonymous` for every request unless `TRUST_PROXY=true`. In a direct deployment, all visitors therefore share one in-memory bucket and can exhaust one another's quota. In multi-instance/serverless deployments, each process has a separate in-memory map, so the limit is not globally enforced. This is an availability and enforcement limitation, not a reliable per-user abuse boundary.
+
+Use a shared rate-limit store (for example Redis or a managed edge rate limiter) and derive the client address only from a reverse proxy that strips client-supplied forwarding headers and injects its own canonical value. Do not simply trust arbitrary `X-Forwarded-For` input.
+
+### 5. IPv6 special-use address filtering is incomplete
+
+`isBlockedIPv6()` blocks loopback, unspecified, link-local, unique-local, and IPv4-mapped addresses, but it does not explicitly reject IPv6 multicast (`ff00::/8`) or all IANA special-purpose ranges. A robust SSRF policy should use a maintained IP-address classification library or an explicit, reviewed allow/deny policy covering special-use ranges, rather than a few string-prefix checks.
+
 ## Checks that passed
 
 - TypeScript: passed.
