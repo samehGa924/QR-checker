@@ -18,7 +18,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Test SSRF remediation patch\n        run: node --experimental-strip-types --test security-patch/tests/*.test.mjs\n\n      - name: Inventory source archive
+      - name: Test SSRF remediation patch
+        run: node --experimental-strip-types --test security-patch/tests/*.test.mjs
+
+      - name: Inventory source archive
         shell: bash
         run: |
           set -euo pipefail
@@ -29,7 +32,8 @@ jobs:
           mkdir extracted
           unzip -q "$archive" -d extracted
           echo "---- File inventory ----"
-          find extracted -type f -printf '%p (%s bytes)\n' | sort
+          find extracted -type f -printf '%p (%s bytes)
+' | sort
           echo "---- Language/config inventory ----"
           find extracted -type f \( -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name '*.json' -o -name 'requirements*.txt' -o -name 'package*.json' -o -name 'Dockerfile' \) -print | sort
 
