@@ -29,3 +29,12 @@ jobs:
           find extracted -type f -printf '%p (%s bytes)\n' | sort
           echo "---- Language/config inventory ----"
           find extracted -type f \( -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name '*.json' -o -name 'requirements*.txt' -o -name 'package*.json' -o -name 'Dockerfile' \) -print | sort
+
+      - name: Preserve archive inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: qr-checker-archive-inventory
+          path: |
+            archive-files.txt
+            extracted/
+          retention-days: 3
