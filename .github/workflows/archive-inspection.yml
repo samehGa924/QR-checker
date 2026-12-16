@@ -60,5 +60,7 @@ jobs:
           name: qr-checker-archive-inventory
           path: |
             archive-files.txt
-            extracted/
+            extracted/**
+            !extracted/node_modules/**
+            !extracted/.next/**
           retention-days: 3
