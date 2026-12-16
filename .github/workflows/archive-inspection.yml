@@ -17,8 +17,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Inventory source archive
+          node-version: 22
+      - name: Test SSRF remediation patch\n        run: node --experimental-strip-types --test security-patch/tests/*.test.mjs\n\n      - name: Inventory source archive
         shell: bash
         run: |
           set -euo pipefail
