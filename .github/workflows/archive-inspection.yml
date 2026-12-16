@@ -1,0 +1,81 @@
+name: Inspect packaged source
+
+on:
+  push:
+    branches: [improvements/readme-project-layout]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Inventory source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -name '*.zip' -print -quit)"
+          test -n "$archive"
+          echo "Archive: $archive"
+          unzip -Z1 "$archive" | tee archive-files.txt
+          mkdir extracted
+          unzip -q "$archive" -d extracted
+          echo "---- File inventory ----"
+          find extracted -type f -printf '%p (%s bytes)\n' | sort
+          echo "---- Language/config inventory ----"
+          find extracted -type f \( -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name '*.json' -o -name 'requirements*.txt' -o -name 'package*.json' -o -name 'Dockerfile' \) -print | sort
+
+      - name: Apply SSRF remediation overlay to packaged source
+        run: |
+          set -euo pipefail
+          install -D app-patch/src/lib/security/ssrfGuard.ts extracted/src/lib/security/ssrfGuard.ts
+          install -D app-patch/src/lib/analyzers/url/checks/redirects.ts extracted/src/lib/analyzers/url/checks/redirects.ts
+          install -D app-patch/tests/ssrfGuard.test.mjs extracted/tests/ssrfGuard.test.mjs
+          diff -u app-patch/src/lib/security/ssrfGuard.ts extracted/src/lib/security/ssrfGuard.ts
+          diff -u app-patch/src/lib/analyzers/url/checks/redirects.ts extracted/src/lib/analyzers/url/checks/redirects.ts
+
+      - name: Test SSRF remediation in packaged application tree
+        run: node --experimental-strip-types --test extracted/tests/ssrfGuard.test.mjs
+
+      - name: Install packaged application dependencies
+        id: install
+        working-directory: extracted
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript check
+        working-directory: extracted
+        run: npm run typecheck
+
+      - name: ESLint check
+        working-directory: extracted
+        run: npm run lint
+
+      - name: Production build
+        working-directory: extracted
+        run: npm run build
+
+      - name: Dependency vulnerability audit
+        if: always() && steps.install.outcome == 'success'
+        working-directory: extracted
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Preserve archive inventory and source for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qr-checker-archive-inventory
+          path: |
+            archive-files.txt
+            extracted/**
+            !extracted/node_modules/**
+            !extracted/.next/**
+          retention-days: 3
