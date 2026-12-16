@@ -1,0 +1,31 @@
+name: Inspect packaged source
+
+on:
+  push:
+    branches: [improvements/readme-project-layout]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inventory source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find . -maxdepth 1 -type f -name '*.zip' -print -quit)"
+          test -n "$archive"
+          echo "Archive: $archive"
+          unzip -Z1 "$archive" | tee archive-files.txt
+          mkdir extracted
+          unzip -q "$archive" -d extracted
+          echo "---- File inventory ----"
+          find extracted -type f -printf '%p (%s bytes)\n' | sort
+          echo "---- Language/config inventory ----"
+          find extracted -type f \( -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name '*.json' -o -name 'requirements*.txt' -o -name 'package*.json' -o -name 'Dockerfile' \) -print | sort
