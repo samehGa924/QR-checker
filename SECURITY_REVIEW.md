@@ -44,7 +44,7 @@ Use a shared rate-limit store (for example Redis or a managed edge rate limiter)
 
 ## Proposed remediation in this PR branch
 
-A replacement patch is now provided under `security-patch/`. It resolves each redirect hostname once, rejects the entire DNS answer set if any address is blocked or unsupported, selects a validated IPv4 address, and pins the HTTP(S) connection to that address while preserving the original hostname for Host and TLS SNI. Every redirect hop is resolved and checked independently. IPv6 currently fails closed by design. The patch is not yet integrated into the ZIP archive and must pass full application validation before being treated as merged remediation.
+A replacement patch is now provided under `security-patch/`. It resolves each redirect hostname once, ignores AAAA records because this patch does not connect over IPv6, rejects any blocked IPv4 answer, and selects a validated IPv4 address, and pins the HTTP(S) connection to that address while preserving the original hostname for Host and TLS SNI. Every redirect hop is resolved and checked independently. IPv6 currently fails closed by design. The patch is not yet integrated into the ZIP archive and must pass full application validation before being treated as merged remediation.
 
 The patch's automated tests cover literal IPv4 allow/deny behavior, fail-closed IPv6, malformed URLs, unsupported schemes, and embedded credentials. They do not prove DNS rebinding resistance against a live network; that guarantee follows from the pinned connection design and still needs integration testing.
 
