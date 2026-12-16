@@ -2,9 +2,9 @@
 
 ## Scope and evidence
 
-This review is based on the source archive `QRGuard-secured-audit.zip` as extracted by the GitHub Actions workflow on the `improvements/readme-project-layout` branch. The workflow completed the TypeScript check, ESLint check, and production build successfully.
+This review is based on the source archive `QRGuard-secured-audit.zip` as extracted by the GitHub Actions workflow on the `improvements/readme-project-layout` branch. The latest workflow completed TypeScript and ESLint successfully. The production build then failed inside `next/font/google` while loading the Inter font; the error was `Cannot read properties of null (reading '1')` in Next.js's Google font loader. This appears to be a remote font-fetch/build-environment failure, but it remains a failed production build until reproduced and resolved.
 
-The dependency audit ran with `npm audit --omit=dev --audit-level=high` and failed. The current archive declares Next.js `14.2.5`, Jimp `0.22.12`, and Zod `^3.23.8`. It does **not** include a `package-lock.json`, so dependency resolution is not reproducible yet. A trial switch to `npm ci` failed because the lockfile is absent; CI has been restored to `npm install` until a reviewed lockfile can be generated and committed.
+The dependency audit previously reported 7 production-tree vulnerabilities. In the latest run it was skipped because the production build failed first; the workflow has now been adjusted to run the audit whenever dependency installation succeeds, even if a later build step fails. The current archive declares Next.js `14.2.5`, Jimp `0.22.12`, and Zod `^3.23.8`. It does **not** include a `package-lock.json`, so dependency resolution is not reproducible yet. A trial switch to `npm ci` failed because the lockfile is absent; CI has been restored to `npm install` until a reviewed lockfile can be generated and committed.
 
 ## Findings requiring remediation
 
@@ -46,8 +46,8 @@ Use a shared rate-limit store (for example Redis or a managed edge rate limiter)
 
 - TypeScript: passed.
 - ESLint: passed.
-- Next.js production build: passed.
-- Dependency audit: failed as described above.
+- Next.js production build: failed in the Google Fonts loader during the latest run; not considered verified.
+- Dependency audit: latest run skipped after the build failure; an earlier run reported 7 production dependency vulnerabilities as described above.
 
 ## Limitations
 
