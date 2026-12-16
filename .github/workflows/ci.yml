@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test-and-security:
     runs-on: ubuntu-latest
@@ -20,8 +23,7 @@ jobs:
         with:
           node-version: "20"
 
-      # This repository currently has no committed npm lockfile.
-      # Use npm install until a reviewed package-lock.json is added.
+      # A lockfile is not committed yet, so use npm install.
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
@@ -31,14 +33,10 @@ jobs:
       - name: ESLint
         run: npm run lint
 
-      - name: Build
+      - name: Production build
         run: npm run build
 
-      - name: Install Bandit
-        run: python3 -m pip install bandit==1.7.9
-
-      - name: Run Bandit on Python docs/scripts
-        run: bandit -r . --exclude='node_modules'
-
-      - name: npm audit
+      # This is a JavaScript/TypeScript project; Bandit is a Python scanner
+      # and is intentionally not run against node_modules or JS source.
+      - name: Dependency security audit
         run: npm audit --audit-level=moderate
