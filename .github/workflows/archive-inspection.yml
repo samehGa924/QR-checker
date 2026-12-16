@@ -19,9 +19,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: Test SSRF remediation patch
-        run: node --experimental-strip-types --test security-patch/tests/*.test.mjs
-
       - name: Inventory source archive
         shell: bash
         run: |
@@ -36,6 +33,18 @@ jobs:
           find extracted -type f -printf '%p (%s bytes)\n' | sort
           echo "---- Language/config inventory ----"
           find extracted -type f \( -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name '*.json' -o -name 'requirements*.txt' -o -name 'package*.json' -o -name 'Dockerfile' \) -print | sort
+
+      - name: Apply SSRF remediation overlay to packaged source
+        run: |
+          set -euo pipefail
+          install -D app-patch/src/lib/security/ssrfGuard.ts extracted/src/lib/security/ssrfGuard.ts
+          install -D app-patch/src/lib/analyzers/url/checks/redirects.ts extracted/src/lib/analyzers/url/checks/redirects.ts
+          install -D app-patch/tests/ssrfGuard.test.mjs extracted/tests/ssrfGuard.test.mjs
+          diff -u app-patch/src/lib/security/ssrfGuard.ts extracted/src/lib/security/ssrfGuard.ts
+          diff -u app-patch/src/lib/analyzers/url/checks/redirects.ts extracted/src/lib/analyzers/url/checks/redirects.ts
+
+      - name: Test SSRF remediation in packaged application tree
+        run: node --experimental-strip-types --test extracted/tests/ssrfGuard.test.mjs
 
       - name: Install packaged application dependencies
         id: install
