@@ -27,14 +27,8 @@ function isBlockedIPv4(ip: string): boolean {
   return false;
 }
 
-function isBlockedIPv6(ip: string): boolean {
-  const lower = ip.toLowerCase();
-  if (lower === '::' || lower === '::1') return true;
-  if (lower.startsWith('::ffff:')) {
-    const embedded = lower.slice('::ffff:'.length);
-    return net.isIP(embedded) === 4 ? isBlockedIPv4(embedded) : true;
-  }
-  // Fail closed until a complete IANA special-purpose IPv6 classifier exists.
+function isBlockedIPv6(_ip: string): boolean {
+  // Fail closed for every IPv6 address until complete special-use classification and pinning tests exist.
   return true;
 }
 
@@ -69,10 +63,12 @@ export async function resolveSafeAddress(targetUrl: string): Promise<SsrfCheckRe
   try {
     const records = await dns.lookup(hostname, { all: true, verbatim: true });
     if (records.length === 0) return { safe: false, reason: 'Domain could not be resolved.' };
-    if (records.some((record) => isBlockedAddress(record.address, record.family))) {
-      return { safe: false, reason: 'Domain resolves to a private, special-use, or unsupported IP address.' };
+    const ipv4Records = records.filter((record) => record.family === 4);
+    if (ipv4Records.length === 0) return { safe: false, reason: 'No supported public IPv4 address was returned.' };
+    if (ipv4Records.some((record) => isBlockedIPv4(record.address))) {
+      return { safe: false, reason: 'Domain resolves to a private or special-use IPv4 address.' };
     }
-    const selected = records.find((record) => record.family === 4);
+    const selected = ipv4Records[0];
     if (!selected) return { safe: false, reason: 'No supported public IPv4 address was returned.' };
     return { safe: true, address: { address: selected.address, family: 4 } };
   } catch {
