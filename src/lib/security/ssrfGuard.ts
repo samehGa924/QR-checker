@@ -1,44 +1,47 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import http from 'node:http';
+import https from 'node:https';
+import tls from 'node:tls';
 
 const BLOCKED_HOSTNAMES = new Set([
   'localhost',
   'localhost.localdomain',
   '0.0.0.0',
-  'metadata.google.internal',
-  'metadata.google.internal.'
+  'metadata.google.internal'
 ]);
 
 function isBlockedIPv4(ip: string): boolean {
   const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((p) => !Number.isInteger(p) || p < 0 || p > 255)) return true;
-  const [a, b] = parts as [number, number, number, number];
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+  const [a, b, c] = parts as [number, number, number, number];
 
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT/shared space
-  if (a === 169 && b === 254) return true; // link-local / common metadata range
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
-  if (a === 192 && b === 0) return true; // protocol assignments / special use
-  if (a === 192 && b === 0 && parts[2] === 2) return true;
-  if (a === 192 && b === 88 && parts[2] === 99) return true;
-  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
-  if (a === 198 && b === 51 && parts[2] === 100) return true; // TEST-NET-2
-  if (a === 203 && b === 0 && parts[2] === 113) return true; // TEST-NET-3
-  if (a >= 224) return true; // multicast/reserved
+  if (a === 192 && b === 0) return true;
+  if (a === 192 && b === 88 && c === 99) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a === 198 && b === 51 && c === 100) return true;
+  if (a === 203 && b === 0 && c === 113) return true;
   return false;
 }
 
 function isBlockedIPv6(ip: string): boolean {
-  const lower = ip.toLowerCase();
-  if (lower === '::' || lower === '::1') return true;
-  if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) return true;
-  if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
-  if (lower.startsWith('::ffff:')) {
-    const embedded = lower.slice('::ffff:'.length);
-    return net.isIP(embedded) === 4 ? isBlockedIPv4(embedded) : true;
+  const value = ip.toLowerCase().split('%')[0] ?? ip.toLowerCase();
+  if (value === '::' || value === '::1') return true;
+  // Block IPv4-mapped IPv6 unless it can be reliably classified as public.
+  if (value.startsWith('::ffff:')) {
+    const mapped = value.slice('::ffff:'.length);
+    return net.isIP(mapped) !== 4 || isBlockedIPv4(mapped);
   }
-  return false;
+  // Link-local, unique-local, multicast, and non-global transition/compatible ranges.
+  return value.startsWith('fe8') || value.startsWith('fe9') ||
+    value.startsWith('fea') || value.startsWith('feb') ||
+    value.startsWith('fc') || value.startsWith('fd') ||
+    value.startsWith('ff') || value.startsWith('::');
 }
 
 export interface SsrfCheckResult {
@@ -46,42 +49,119 @@ export interface SsrfCheckResult {
   reason?: string;
 }
 
-export async function assertSafeToFetch(targetUrl: string): Promise<SsrfCheckResult> {
-  let parsed: URL;
+export interface ResolvedTarget {
+  url: URL;
+  hostname: string;
+  addresses: Array<{ address: string; family: number }>;
+}
+
+export async function resolveAndValidate(targetUrl: string): Promise<ResolvedTarget | SsrfCheckResult> {
+  let url: URL;
   try {
-    parsed = new URL(targetUrl);
+    url = new URL(targetUrl);
   } catch {
     return { safe: false, reason: 'Malformed URL.' };
   }
 
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
-    return { safe: false, reason: `Unsupported protocol: ${parsed.protocol}` };
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return { safe: false, reason: 'Only HTTP and HTTPS destinations are supported.' };
   }
-  if (parsed.username || parsed.password) {
-    return { safe: false, reason: 'URLs containing embedded credentials are not analyzed.' };
+  if (url.username || url.password) {
+    return { safe: false, reason: 'URLs containing embedded credentials are blocked.' };
   }
+  if (!url.hostname) return { safe: false, reason: 'Missing destination hostname.' };
 
-  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  if (!hostname || BLOCKED_HOSTNAMES.has(hostname)) {
+  const hostname = url.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
+  if (BLOCKED_HOSTNAMES.has(hostname)) {
     return { safe: false, reason: 'Target host is blocked.' };
   }
 
-  const family = net.isIP(hostname);
-  if (family) {
-    const blocked = family === 6 ? isBlockedIPv6(hostname) : isBlockedIPv4(hostname);
-    return blocked ? { safe: false, reason: 'Target IP is private, special-use, or internal.' } : { safe: true };
-  }
-
-  try {
-    const records = await dns.lookup(hostname, { all: true, verbatim: true });
-    if (records.length === 0) return { safe: false, reason: 'Domain could not be resolved.' };
-
-    for (const record of records) {
-      const blocked = record.family === 6 ? isBlockedIPv6(record.address) : isBlockedIPv4(record.address);
-      if (blocked) return { safe: false, reason: 'Domain resolves to a private, special-use, or internal IP address.' };
+  const literalFamily = net.isIP(hostname);
+  let addresses: Array<{ address: string; family: number }>;
+  if (literalFamily) {
+    addresses = [{ address: hostname, family: literalFamily }];
+  } else {
+    try {
+      addresses = await dns.lookup(hostname, { all: true, verbatim: true });
+    } catch {
+      return { safe: false, reason: 'Domain could not be resolved.' };
     }
-    return { safe: true };
-  } catch {
-    return { safe: false, reason: 'Domain could not be resolved.' };
   }
+
+  if (addresses.length === 0) return { safe: false, reason: 'Domain could not be resolved.' };
+  for (const item of addresses) {
+    const blocked = item.family === 4 ? isBlockedIPv4(item.address) : item.family === 6 ? isBlockedIPv6(item.address) : true;
+    if (blocked) return { safe: false, reason: 'Destination resolves to a private, special-use, or internal IP address.' };
+  }
+
+  return { url, hostname, addresses };
+}
+
+export async function assertSafeToFetch(targetUrl: string): Promise<SsrfCheckResult> {
+  const result = await resolveAndValidate(targetUrl);
+  return 'safe' in result ? result : { safe: true };
+}
+
+/**
+ * Perform a request only to an address validated in this request.
+ * The original hostname remains in Host and TLS SNI/certificate validation.
+ * Redirects are deliberately manual; callers must validate each Location.
+ */
+export async function safeFetch(
+  targetUrl: string,
+  options: { method?: 'HEAD' | 'GET'; timeoutMs?: number } = {}
+): Promise<Response> {
+  const resolved = await resolveAndValidate(targetUrl);
+  if ('safe' in resolved) throw new Error(resolved.reason ?? 'Blocked destination');
+
+  const { url, hostname, addresses } = resolved;
+  const method = options.method ?? 'HEAD';
+  const timeoutMs = options.timeoutMs ?? 4000;
+  const address = addresses[0];
+  if (!address) throw new Error('No validated destination address');
+
+  return await new Promise<Response>((resolve, reject) => {
+    let settled = false;
+    const finishError = (error: Error) => {
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+    };
+
+    const requestOptions: http.RequestOptions | https.RequestOptions = {
+      protocol: url.protocol,
+      hostname,
+      port: url.port || (url.protocol === 'https:' ? 443 : 80),
+      method,
+      path: `${url.pathname}${url.search}`,
+      headers: {
+        Host: url.host,
+        'User-Agent': 'QRGuard-SecurityScanner/0.1',
+        Connection: 'close'
+      },
+      lookup: (_host, _options, callback) => callback(null, address.address, address.family),
+      timeout: timeoutMs,
+      ...(url.protocol === 'https:' ? {
+        servername: hostname,
+        checkServerIdentity: (name: string, cert: tls.PeerCertificate) => tls.checkServerIdentity(name, cert)
+      } : {})
+    };
+
+    const transport = url.protocol === 'https:' ? https : http;
+    const request = transport.request(requestOptions, (response) => {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(response.headers)) {
+        if (Array.isArray(value)) value.forEach((part) => headers.append(name, part));
+        else if (value !== undefined) headers.set(name, String(value));
+      }
+      response.resume();
+      if (settled) return;
+      settled = true;
+      resolve(new Response(null, { status: response.statusCode ?? 502, headers }));
+    });
+    request.on('timeout', () => request.destroy(new Error('Outbound request timed out')));
+    request.on('error', finishError);
+    request.end();
+  });
 }
