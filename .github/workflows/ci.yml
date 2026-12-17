@@ -2,18 +2,21 @@ name: CI / DevSecOps
 
 on:
   push:
-    branches: [main]
+    branches: [main, "improvements/**"]
   pull_request:
     branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test-and-security:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,10 +25,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+          cache: npm
 
-      # A lockfile is not committed yet, so use npm install.
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install exact dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit and security regression tests
+        run: npm test
 
       - name: TypeScript typecheck
         run: npm run typecheck
@@ -36,7 +42,5 @@ jobs:
       - name: Production build
         run: npm run build
 
-      # This is a JavaScript/TypeScript project; Bandit is a Python scanner
-      # and is intentionally not run against node_modules or JS source.
       - name: Dependency security audit
         run: npm audit --audit-level=moderate
