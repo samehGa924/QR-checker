@@ -1,0 +1,41 @@
+// QRGuard database schema.
+//
+// The MVP itself is stateless (scan results live only in the browser's
+// sessionStorage for the current session). This schema is here so the
+// next iteration - scan history, accounts, and shared analyzer modules -
+// can be added without redesigning storage from scratch.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ScanRecord {
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  contentType    String
+  rawContent     String
+  targetUrl      String?
+  finalUrl       String?
+  riskScore      Int?
+  riskLevel      String?
+  classification String?
+  checks         Json?
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+}
+
+// Placeholder for future account support (referenced by ScanRecord.userId
+// once auth is added - intentionally not wired up yet).
+model User {
+  id        String       @id @default(cuid())
+  email     String       @unique
+  createdAt DateTime     @default(now())
+  scans     ScanRecord[]
+}
